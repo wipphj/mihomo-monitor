@@ -581,6 +581,7 @@
         <div class="info-item"><span>API 请求前缀</span><code>./api/</code></div>
         <div class="info-item"><span>当前查询表</span><code id="info-table">agg_minute</code></div>
         <div class="info-item"><span>内核版本</span><code id="info-ver">--</code></div>
+        <div class="info-item"><span>mihomo 内存</span><code id="info-mem">--</code></div>
       </div>
     </div>
   </section>
@@ -875,6 +876,7 @@ async function loadOverview() {
   document.getElementById('active-table').textContent = data.table || 'agg_minute';
   document.getElementById('info-table').textContent = data.table || 'agg_minute';
   document.getElementById('info-ver').textContent = m.version || '--';
+  document.getElementById('info-mem').textContent = fmtBytes(m.memory_bytes || 0);
   document.getElementById('info-path').textContent = window.location.pathname || '/';
 
   const pRatio = (sp.proxy_ratio || 0).toFixed(1);
