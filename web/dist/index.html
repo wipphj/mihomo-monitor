@@ -942,7 +942,7 @@ async function loadDrilldown() {
     return;
   }
   titleEl.textContent = `${state.primaryName} 命中的${tabNames[state.secondaryTab]}`;
-  const url = `/api/drilldown?${commonQS()}&primary_tab=${state.primaryTab}&primary_key=${encodeURIComponent(state.primaryKey)}&secondary_tab=${state.secondaryTab}&q=${encodeURIComponent(state.secondaryQuery)}&limit=50`;
+  const url = `./api/drilldown?${commonQS()}&primary_tab=${state.primaryTab}&primary_key=${encodeURIComponent(state.primaryKey)}&secondary_tab=${state.secondaryTab}&q=${encodeURIComponent(state.secondaryQuery)}&limit=50`;
   const data = await fetchJSON(url);
   const items = data.items || [];
   if (!items.length) {
