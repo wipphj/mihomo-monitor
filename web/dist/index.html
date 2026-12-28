@@ -342,8 +342,16 @@
   @media (max-width: 780px) {
     .shell { padding: 12px 12px 22px; gap: 12px; }
     .meta-chips { display: none; }
-    .kpi-grid, .summary-grid, .drill-grid, .drill-grid.summary-only { grid-template-columns: 1fr; }
-    .kpi-val { font-size: 22px; }
+    .summary-grid, .drill-grid, .drill-grid.summary-only { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kpi-card { padding: 11px 9px 11px 11px; gap: 4px; align-items: flex-start; }
+    .kpi-card::before { top: 10px; bottom: 10px; width: 3px; }
+    .kpi-body { padding-left: 4px; gap: 3px; width: 100%; }
+    .kpi-label { font-size: 11px; gap: 4px; flex-wrap: wrap; }
+    .kpi-range { font-size: 10px; padding: 1px 5px; }
+    .kpi-val { font-size: 18px; letter-spacing: -0.03em; }
+    .kpi-sub { font-size: 10px; line-height: 1.3; }
+    .kpi-icon { display: none; }
     .col { min-height: 280px; max-height: 360px; }
     .search-wrap.compact, .search.compact { width: 100%; }
     .chart-frame { height: 185px; }
