@@ -134,11 +134,20 @@ func (s *Server) handleRanking(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"range": rs.Key,
 		"tab":   tab,
 		"items": items,
-	})
+	}
+	if strings.EqualFold(strings.TrimSpace(tab), "hosts") {
+		total, err := s.store.CountHosts(rs, filter, hideDirect, groupDomain)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		resp["total_count"] = total
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleDrilldown(w http.ResponseWriter, r *http.Request) {

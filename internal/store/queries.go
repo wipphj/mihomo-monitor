@@ -364,6 +364,63 @@ func (s *Store) QueryDrilldown(r RangeSpec, primaryTab, primaryKey, secondaryTab
 	return s.queryDimension(r, secondaryTab, primaryTab, primaryKey, filter, hideDirect, groupDomain, limit)
 }
 
+// CountHosts 返回当前时间区间内命中的域名总数（可选按搜索词过滤、隐藏直连、按主域名归并）。
+func (s *Store) CountHosts(r RangeSpec, search string, hideDirect, groupDomain bool) (int, error) {
+	search = strings.ToLower(strings.TrimSpace(search))
+	where := []string{
+		fmt.Sprintf("a.%s >= ?", r.Col),
+		fmt.Sprintf("a.%s <= ?", r.Col),
+	}
+	args := []any{r.Start, r.End}
+	joins := []string{"JOIN dim_hosts h ON h.id = a.host_id"}
+	if hideDirect {
+		joins = append(joins, "JOIN dim_nodes n ON n.id = a.node_id")
+		where = append(where, "n.is_direct = 0")
+	}
+	if search != "" {
+		where = append(where, "LOWER(h.host) LIKE ?")
+		args = append(args, "%"+search+"%")
+	}
+	joinSQL := strings.Join(joins, "\n\t\t\t")
+	whereSQL := strings.Join(where, " AND ")
+
+	if !groupDomain {
+		q := fmt.Sprintf(`
+			SELECT COUNT(DISTINCT a.host_id)
+			FROM %s a
+			%s
+			WHERE %s`, r.Table, joinSQL, whereSQL)
+		var n int
+		if err := s.reader.QueryRow(q, args...).Scan(&n); err != nil {
+			return 0, err
+		}
+		return n, nil
+	}
+
+	q := fmt.Sprintf(`
+		SELECT DISTINCT h.host
+		FROM %s a
+		%s
+		WHERE %s`, r.Table, joinSQL, whereSQL)
+	rows, err := s.reader.Query(q, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	seen := make(map[string]struct{})
+	for rows.Next() {
+		var host string
+		if err := rows.Scan(&host); err != nil {
+			return 0, err
+		}
+		seen[groupMainDomain(host)] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	return len(seen), nil
+}
+
 func (s *Store) queryDimension(r RangeSpec, tab, filterTab, filterKey, search string, hideDirect, groupDomain bool, limit int) ([]RankingRow, error) {
 	if limit <= 0 || limit > 300 {
 		limit = 50

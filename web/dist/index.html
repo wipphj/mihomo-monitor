@@ -164,7 +164,9 @@
     display: flex; flex-direction: column; gap: 10px;
   }
   .col-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .col-title-wrap { display: flex; align-items: baseline; min-width: 0; gap: 8px; }
   .col-title { font-size: 15.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-count { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .clear-btn { border: none; background: none; color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; padding: 0; }
 
   .search {
@@ -471,7 +473,10 @@
     <section class="card col">
       <div class="col-head">
         <div class="col-title-row">
-          <div class="col-title" id="primary-title">代理排行</div>
+          <div class="col-title-wrap">
+            <div class="col-title" id="primary-title">代理排行</div>
+            <span class="title-count" id="primary-count"></span>
+          </div>
           <div class="seg" id="primary-tabs">
             <button data-tab="devices">设备</button>
             <button data-tab="hosts">域名</button>
@@ -884,6 +889,10 @@ async function loadOverview() {
 
 async function loadPrimary() {
   const data = await fetchJSON(`./api/ranking?${commonQS()}&tab=${state.primaryTab}&q=${encodeURIComponent(state.primaryQuery)}&limit=50`);
+  const countEl = document.getElementById('primary-count');
+  countEl.textContent = state.primaryTab === 'hosts' && typeof data.total_count === 'number'
+    ? `共 ${data.total_count.toLocaleString()} 个域名`
+    : '';
   const items = data.items || [];
   const listEl = document.getElementById('primary-list');
   if (!items.length) {
