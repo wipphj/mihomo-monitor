@@ -1,0 +1,24 @@
+{
+  "listen_addr": "0.0.0.0:18080",
+  "base_path": "",
+  "mihomo_api": "http://127.0.0.1:9090",
+  "mihomo_unix_socket": "",
+  "mihomo_secret": "",
+  "db_path": "./data/mihomo_monitor.db",
+  "poll_interval_ms": 1000,
+  "flush_interval_sec": 5,
+  "meta_interval_sec": 10,
+  "cache_size_kb": 65536,
+  "mmap_size_mb": 256,
+  "retention_days": {
+    "sessions": 1,
+    "minute": 3,
+    "hour": 30,
+    "day": 365
+  },
+  "device_aliases": {
+    "192.168.1.10": "主工作站",
+    "192.168.1.20": "iPhone",
+    "192.168.1.30": "客厅电视"
+  }
+}
