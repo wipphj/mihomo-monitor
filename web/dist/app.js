@@ -21,7 +21,8 @@ const state = {
   refreshError: '',
   offlineWarn: false,
   lastUpdatedText: '',
-  syncing: false
+  syncing: false,
+  abortCtrl: null
 };
 
 const tabNames = { devices: '设备', hosts: '目标主机', nodes: '代理', rules: '规则' };
@@ -69,18 +70,32 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 
-async function fetchJSON(url) {
+async function fetchJSON(url, signal) {
   const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (signal) {
+    if (signal.aborted) ctrl.abort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  }
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (e) {
+    if (signal?.aborted) throw e;
     throw e?.name === 'AbortError' ? new Error('请求超时') : e;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
   }
+}
+
+function beginCycle() {
+  state.abortCtrl?.abort();
+  const ctrl = new AbortController();
+  state.abortCtrl = ctrl;
+  return { seq: ++state.refreshSeq, signal: ctrl.signal };
 }
 
 function fmtDuration(sec) {
@@ -284,22 +299,29 @@ function updateBanner() {
 }
 
 async function runSafe(task, label) {
+  const { seq, signal } = beginCycle();
   setLoading(true);
   try {
-    await task();
+    await task(signal);
+    if (seq !== state.refreshSeq) return;
     state.refreshError = '';
   } catch (e) {
+    if (seq !== state.refreshSeq) return;
     console.error(`[${label}]`, e);
     state.refreshError = `${label}失败：${e?.message ?? e}，请检查监控后端或稍后重试。`;
   } finally {
-    updateBanner();
-    setLoading(false);
+    if (seq === state.refreshSeq) {
+      updateBanner();
+      setLoading(false);
+    }
   }
 }
 
 async function refreshSelection() {
+  const { seq, signal } = beginCycle();
   setLoading(true);
-  const results = await Promise.allSettled([loadDrilldown(), loadSessions()]);
+  const results = await Promise.allSettled([loadDrilldown(signal), loadSessions(signal)]);
+  if (seq !== state.refreshSeq) return;
   const labels = ['命中分布', '连接明细'];
   const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [labels[i]] : []));
   for (const r of results) if (r.status === 'rejected') console.error('[selection] 刷新失败:', r.reason);
@@ -370,8 +392,8 @@ function renderSecondaryTabs() {
   });
 }
 
-async function loadOverview() {
-  const data = await fetchJSON(`./api/overview?${commonQS()}`);
+async function loadOverview(signal) {
+  const data = await fetchJSON(`./api/overview?${commonQS()}`, signal);
   const m = data.meta ?? {};
   const sp = data.split ?? {};
   const trend = data.trend ?? [];
@@ -431,8 +453,8 @@ async function loadOverview() {
   renderTrend(trend);
 }
 
-async function loadPrimary() {
-  const data = await fetchJSON(`./api/ranking?${commonQS()}&tab=${state.primaryTab}&q=${encodeURIComponent(state.primaryQuery)}&limit=50`);
+async function loadPrimary(signal) {
+  const data = await fetchJSON(`./api/ranking?${commonQS()}&tab=${state.primaryTab}&q=${encodeURIComponent(state.primaryQuery)}&limit=50`, signal);
   const countEl = document.getElementById('primary-count');
   countEl.textContent = state.primaryTab === 'hosts' && typeof data.total_count === 'number'
     ? `共 ${data.total_count.toLocaleString()} 个域名`
@@ -485,7 +507,7 @@ async function loadPrimary() {
   });
 }
 
-async function loadDrilldown() {
+async function loadDrilldown(signal) {
   const titleEl = document.getElementById('secondary-title');
   const tb = document.getElementById('secondary-tbody');
   if (!state.primaryKey) {
@@ -495,7 +517,7 @@ async function loadDrilldown() {
   }
   titleEl.textContent = `${state.primaryName} 命中的${tabNames[state.secondaryTab]}`;
   const url = `./api/drilldown?${commonQS()}&primary_tab=${state.primaryTab}&primary_key=${encodeURIComponent(state.primaryKey)}&secondary_tab=${state.secondaryTab}&q=${encodeURIComponent(state.secondaryQuery)}&limit=50`;
-  const data = await fetchJSON(url);
+  const data = await fetchJSON(url, signal);
   const items = data.items ?? [];
   if (!items.length) {
     tb.innerHTML = '<tr><td colspan="3" class="empty">该项暂无二级分布</td></tr>';
@@ -526,12 +548,12 @@ async function loadDrilldown() {
         state.secondaryName = tr.dataset.name;
       }
       tb.querySelectorAll('tr').forEach(x => x.classList.toggle('active', x.dataset.key === state.secondaryKey));
-      void runSafe(loadSessions, '连接明细刷新');
+      void runSafe((signal) => loadSessions(signal), '连接明细刷新');
     });
   });
 }
 
-async function loadSessions() {
+async function loadSessions(signal) {
   if (state.view === 'summary') return;
   const params = new URLSearchParams({
     range: state.range,
@@ -556,7 +578,7 @@ async function loadSessions() {
   document.getElementById('session-scope').textContent = '当前筛选：' + (scopes.length ? scopes.join(' / ') : '全部');
   document.getElementById('clear-drill').style.display = state.secondaryKey ? 'inline' : 'none';
 
-  const data = await fetchJSON('./api/sessions?' + params.toString());
+  const data = await fetchJSON('./api/sessions?' + params.toString(), signal);
   const items = data.items ?? [];
   const tb = document.getElementById('session-tbody');
   if (!items.length) {
@@ -582,19 +604,20 @@ async function loadSessions() {
 }
 
 async function refreshAll() {
-  const seq = ++state.refreshSeq;
+  const { seq, signal } = beginCycle();
   setLoading(true);
   const failed = [];
   const run = async (name, fn) => {
     try {
       await fn();
     } catch (e) {
+      if (seq !== state.refreshSeq) return;
       failed.push(name);
       console.error(`[refresh] ${name} 失败:`, e);
     }
   };
 
-  await run('概览', loadOverview);
+  await run('概览', () => loadOverview(signal));
   if (seq !== state.refreshSeq) return;
   if (failed.includes('概览')) {
     document.getElementById('core-status').textContent = '后端未连接';
@@ -604,16 +627,16 @@ async function refreshAll() {
     document.getElementById('sync-chip').classList.remove('warn');
     document.getElementById('sync-chip').classList.add('bad');
   }
-  await run('排行', loadPrimary);
+  await run('排行', () => loadPrimary(signal));
   if (seq !== state.refreshSeq) return;
-  const settled = await Promise.allSettled([loadDrilldown(), loadSessions()]);
+  const settled = await Promise.allSettled([loadDrilldown(signal), loadSessions(signal)]);
+  if (seq !== state.refreshSeq) return;
   settled.forEach((r, i) => {
     if (r.status === 'rejected') {
       failed.push(i === 0 ? '命中分布' : '连接明细');
       console.error(`[refresh] ${i === 0 ? '命中分布' : '连接明细'} 失败:`, r.reason);
     }
   });
-  if (seq !== state.refreshSeq) return;
 
   state.refreshError = failed.length
     ? `数据刷新失败（${failed.join('、')}），请检查监控后端或稍后重试。`
@@ -678,7 +701,7 @@ document.querySelectorAll('#view-seg button').forEach(btn => {
     btn.classList.add('active');
     state.view = btn.dataset.view;
     document.getElementById('drill-grid').classList.toggle('summary-only', state.view === 'summary');
-    if (state.view === 'detail') void runSafe(loadSessions, '连接明细刷新');
+    if (state.view === 'detail') void runSafe((signal) => loadSessions(signal), '连接明细刷新');
   });
 });
 
@@ -732,7 +755,7 @@ pClear.addEventListener('click', () => {
 
 const sSearch = document.getElementById('secondary-search');
 const sClear = document.getElementById('secondary-clear');
-const debouncedSecondary = debounce(() => void runSafe(loadDrilldown, '命中分布刷新'), 200);
+const debouncedSecondary = debounce(() => void runSafe((signal) => loadDrilldown(signal), '命中分布刷新'), 200);
 sSearch.addEventListener('input', e => {
   state.secondaryQuery = e.target.value;
   sClear.classList.toggle('show', !!e.target.value);
@@ -742,7 +765,7 @@ sClear.addEventListener('click', () => {
   sSearch.value = '';
   state.secondaryQuery = '';
   sClear.classList.remove('show');
-  void runSafe(loadDrilldown, '命中分布刷新');
+  void runSafe((signal) => loadDrilldown(signal), '命中分布刷新');
 });
 
 document.querySelectorAll('#trend-legend button').forEach(btn => {
@@ -808,5 +831,5 @@ renderSecondaryTabs();
 showSkeletons();
 await refreshAll();
 setInterval(() => {
-  if (!document.hidden && state.page !== 'settings') void refreshAll();
+  if (!document.hidden && state.page !== 'settings' && !state.syncing) void refreshAll();
 }, 5000);
