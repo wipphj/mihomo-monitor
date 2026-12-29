@@ -22,8 +22,13 @@ const state = {
   offlineWarn: false,
   lastUpdatedText: '',
   syncing: false,
-  abortCtrl: null
+  abortCtrl: null,
+  refreshSec: 10
 };
+
+const MIN_REFRESH_SEC = 3;
+const MAX_REFRESH_SEC = 3600;
+let refreshTimer = null;
 
 const tabNames = { devices: '设备', hosts: '目标主机', nodes: '代理', rules: '规则' };
 const primaryTitles = { devices: '设备排行', hosts: '域名排行', nodes: '代理排行', rules: '规则排行' };
@@ -786,6 +791,11 @@ document.getElementById('clear-drill').addEventListener('click', () => {
 window.addEventListener('resize', () => renderTrend(state.lastTrend ?? []));
 
 const PREF_KEY = 'mihomo_monitor_prefs';
+function normalizeRefreshSec(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return state.refreshSec;
+  return Math.min(MAX_REFRESH_SEC, Math.max(MIN_REFRESH_SEC, Math.round(n)));
+}
 function loadPrefs() {
   try {
     const raw = localStorage.getItem(PREF_KEY);
@@ -793,15 +803,26 @@ function loadPrefs() {
     const p = JSON.parse(raw);
     if (typeof p.hideDirect === 'boolean') state.hideDirect = p.hideDirect;
     if (typeof p.groupDomain === 'boolean') state.groupDomain = p.groupDomain;
+    if (p.refreshSec != null) state.refreshSec = normalizeRefreshSec(p.refreshSec);
   } catch (e) {}
 }
 function savePrefs() {
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({
       hideDirect: state.hideDirect,
-      groupDomain: state.groupDomain
+      groupDomain: state.groupDomain,
+      refreshSec: state.refreshSec
     }));
   } catch (e) {}
+}
+function updateRefreshLabel() {
+  document.getElementById('refresh-interval-label').textContent = `每 ${state.refreshSec} 秒自动刷新`;
+}
+function scheduleAutoRefresh() {
+  if (refreshTimer != null) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => {
+    if (!document.hidden && state.page !== 'settings' && !state.syncing) void refreshAll();
+  }, state.refreshSec * 1000);
 }
 
 function setPage(page) {
@@ -822,14 +843,23 @@ document.querySelectorAll('#page-seg button').forEach(btn => {
   btn.addEventListener('click', () => setPage(btn.dataset.page));
 });
 
+const refreshInput = document.getElementById('opt-refresh-sec');
+refreshInput.addEventListener('change', () => {
+  state.refreshSec = normalizeRefreshSec(refreshInput.value);
+  refreshInput.value = String(state.refreshSec);
+  savePrefs();
+  updateRefreshLabel();
+  scheduleAutoRefresh();
+});
+
 loadPrefs();
 document.getElementById('opt-hide-direct').checked = state.hideDirect;
 document.getElementById('opt-group-domain').checked = state.groupDomain;
+refreshInput.value = String(state.refreshSec);
+updateRefreshLabel();
 document.getElementById('info-path').textContent = window.location.pathname || '/';
 
 renderSecondaryTabs();
 showSkeletons();
 await refreshAll();
-setInterval(() => {
-  if (!document.hidden && state.page !== 'settings' && !state.syncing) void refreshAll();
-}, 5000);
+scheduleAutoRefresh();
