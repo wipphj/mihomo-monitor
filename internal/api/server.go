@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"mihomo-monitor/internal/collector"
 	"mihomo-monitor/internal/store"
@@ -108,6 +109,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"range": rs.Key,
 		"label": rs.Label,
+		"now":   time.Now().Unix(),
 		"step":  rs.Step,
 		"table": rs.Table,
 		"meta":  s.collector.Meta(),

@@ -65,6 +65,21 @@ func ResolveRangeParams(key string, startSec, endSec int64) RangeSpec {
 	}
 
 	switch k {
+	case "today":
+		y, mo, d := now.Date()
+		start := time.Date(y, mo, d, 0, 0, 0, 0, now.Location()).Unix()
+		step := int64(300)
+		pts := int((nowUnix-start)/step) + 1
+		if pts < 2 {
+			pts = 2
+		}
+		return RangeSpec{Key: "today", Label: "今天", Table: "agg_minute", Col: "bucket_min", Start: start, End: nowUnix, Step: step, Points: pts}
+	case "yesterday":
+		y, mo, d := now.Date()
+		midnight := time.Date(y, mo, d, 0, 0, 0, 0, now.Location())
+		start := midnight.AddDate(0, 0, -1).Unix()
+		end := midnight.Unix()
+		return RangeSpec{Key: "yesterday", Label: "昨天", Table: "agg_minute", Col: "bucket_min", Start: start, End: end, Step: 300, Points: 289}
 	case "10m":
 		return RangeSpec{Key: "10m", Label: "近 10 分钟", Table: "agg_minute", Col: "bucket_min", Start: now.Add(-10 * time.Minute).Unix(), End: nowUnix, Step: 60, Points: 10}
 	case "30m":
@@ -108,15 +123,15 @@ func pickCurveStep(spanSec int64) int64 {
 }
 
 type TrafficSplit struct {
-	DirectBytes   int64   `json:"direct_bytes"`
-	ProxyBytes    int64   `json:"proxy_bytes"`
-	TotalBytes    int64   `json:"total_bytes"`
-	ProxyRatio    float64 `json:"proxy_ratio"`
-	UploadBytes   int64   `json:"upload_bytes"`
-	DownBytes     int64   `json:"download_bytes"`
-	ProxyUpBytes  int64   `json:"proxy_upload_bytes"`
-	ProxyDownBytes int64  `json:"proxy_download_bytes"`
-	Conns         int64   `json:"conns"`
+	DirectBytes    int64   `json:"direct_bytes"`
+	ProxyBytes     int64   `json:"proxy_bytes"`
+	TotalBytes     int64   `json:"total_bytes"`
+	ProxyRatio     float64 `json:"proxy_ratio"`
+	UploadBytes    int64   `json:"upload_bytes"`
+	DownBytes      int64   `json:"download_bytes"`
+	ProxyUpBytes   int64   `json:"proxy_upload_bytes"`
+	ProxyDownBytes int64   `json:"proxy_download_bytes"`
+	Conns          int64   `json:"conns"`
 }
 
 type TrendPoint struct {
