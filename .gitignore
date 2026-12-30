@@ -1,1 +1,4 @@
+/dist/
 /data/
+config.json
+app.js.bak-*
