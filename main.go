@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"mihomo-monitor/internal/api"
 	"mihomo-monitor/internal/collector"

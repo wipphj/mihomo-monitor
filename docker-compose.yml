@@ -1,0 +1,13 @@
+services:
+  mihomo-monitor:
+    build: .
+    image: mihomo-monitor:latest
+    container_name: mihomo-monitor
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    ports:
+      - "18080:18080"
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/data

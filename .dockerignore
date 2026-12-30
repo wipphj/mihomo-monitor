@@ -1,0 +1,9 @@
+.git
+.github
+.gitignore
+app.js.bak-*
+config.json
+data
+dist
+docs
+*.md
