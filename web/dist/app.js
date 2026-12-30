@@ -126,6 +126,12 @@ function fmtSessionTime(ts) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function fmtSessionRange(s) {
+  const start = fmtSessionTime(s.start_ts);
+  const end = s.is_closed ? fmtSessionTime(s.last_seen_ts) : '进行中';
+  return `${start} → ${end}`;
+}
+
 function commonQS() {
   let qs = `range=${state.range}&hide_direct=${state.hideDirect ? 1 : 0}&group_domain=${state.groupDomain ? 1 : 0}`;
   if (state.range === 'custom' && state.customStart > 0 && state.customEnd > state.customStart) {
@@ -592,8 +598,9 @@ async function loadSessions(signal) {
   }
   tb.innerHTML = items.map(s => {
     const isDir = String(s.node ?? '').toUpperCase() === 'DIRECT';
+    const rangeTitle = `开始：${fmtFullTime(s.start_ts)} / ${s.is_closed ? '结束：' + fmtFullTime(s.last_seen_ts) : '进行中'}`;
     return `<tr>
-      <td style="white-space:nowrap;font-size:11.5px" title="${fmtFullTime(s.last_seen_ts)}"><span class="state-dot${s.is_closed ? ' closed' : ''}"></span>${fmtSessionTime(s.last_seen_ts)}</td>
+      <td style="white-space:nowrap;font-size:11px" title="${rangeTitle}"><span class="state-dot${s.is_closed ? ' closed' : ''}"></span>${fmtSessionRange(s)}</td>
       <td>
         <div class="host-mono" style="font-size:12px">${esc(s.host)}</div>
         <div class="rule-sub" title="${esc(s.rule)}"><span class="route-tag${isDir ? ' direct' : ''}">${esc(s.node)}</span> &nbsp;${esc(s.rule)}</div>
