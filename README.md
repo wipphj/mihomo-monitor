@@ -43,18 +43,12 @@
 go mod tidy
 
 # 当前平台
-make build
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mihomo-monitor .
 
-# 交叉编译（产物位于 ./dist/）
-make build-linux-amd64
-make build-linux-arm64
-make build-linux-mipsle
-```
-
-也可以直接使用 `go build`：
-
-```bash
+# 交叉编译
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o mihomo-monitor .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mihomo-monitor .
+CGO_ENABLED=0 GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build -trimpath -ldflags="-s -w" -o mihomo-monitor .
 ```
 
 ### Windows（PowerShell）
@@ -95,6 +89,8 @@ docker run -d --name mihomo-monitor \
 ```
 
 容器内配置文件中的 `db_path` 建议指向挂载的数据目录，例如 `"/data/mihomo_monitor.db"`；`mihomo_api` 需填写容器内可访问的 mihomo 地址（如宿主机 LAN IP 或 mihomo 容器名）。
+
+仓库内置 GitHub Actions 工作流 `Build Docker Image`：推送到 `main`、创建 `v*` 标签或手动触发时，会自动构建镜像并推送到 GitHub Container Registry（`ghcr.io/<owner>/<repo>`）。
 
 ## 配置参数说明
 
