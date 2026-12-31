@@ -40,6 +40,7 @@
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   }
   .brand-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .brand-icon { display: block; width: 28px; height: 28px; border-radius: 7px; flex: none; }
   .brand { font-size: 17px; font-weight: 700; letter-spacing: -.015em; }
   .pill { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #ecfdf5; color: #059669; }
   .pill.off { background: #fef2f2; color: var(--red); }
@@ -231,6 +232,10 @@
 
   .empty { text-align: center; color: var(--muted); padding: 36px 12px; font-size: 12.5px; }
   .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); padding: 0 6px; }
+  .foot-left { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .foot-link { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); text-decoration: none; }
+  .foot-link:hover { color: var(--accent); text-decoration: underline; }
+  .foot-link svg { flex: none; }
 
   /* 顶部加载进度条 / 状态横幅 / 骨架屏 */
   .load-bar {
