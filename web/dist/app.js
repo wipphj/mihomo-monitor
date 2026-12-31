@@ -34,6 +34,21 @@ const tabNames = { devices: '设备', hosts: '目标主机', nodes: '代理', ru
 const primaryTitles = { devices: '设备排行', hosts: '域名排行', nodes: '代理排行', rules: '规则排行' };
 const protoColors = { 1: '#6366f1', 2: '#10b981', 3: '#f59e0b', 0: '#94a3b8' };
 
+function shortIPv4(ip) {
+  const s = String(ip || '').trim();
+  const parts = s.split('.');
+  if (parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p))) return `${parts[2]}.${parts[3]}`;
+  return s;
+}
+
+function formatDeviceLabel(r) {
+  const ip = r.key || '';
+  const name = String(r.name || '').trim();
+  const shortIP = shortIPv4(ip);
+  if (name) return `${name} (${shortIP})`;
+  return shortIP || ip;
+}
+
 function fmtBytes(n) {
   if (!n || n <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -483,17 +498,22 @@ async function loadPrimary(signal) {
   const foundPrimary = items.some(it => it.key === state.primaryKey);
   if (!state.primaryKey || !foundPrimary) {
     state.primaryKey = items[0].key;
-    state.primaryName = items[0].name;
+    state.primaryName = state.primaryTab === 'devices'
+      ? formatDeviceLabel(items[0])
+      : (items[0].name || items[0].key || '');
     state.secondaryKey = '';
     state.secondaryName = '';
   }
+  const isDeviceTab = state.primaryTab === 'devices';
   listEl.innerHTML = items.map((r, i) => {
     const active = r.key === state.primaryKey ? ' active' : '';
-    return `<div class="rank-card${active}" data-key="${esc(r.key)}" data-name="${esc(r.name)}">
+    const label = isDeviceTab ? formatDeviceLabel(r) : (r.name || r.key || '');
+    const title = isDeviceTab && r.name ? `${r.name} (${r.key})` : label;
+    return `<div class="rank-card${active}" data-key="${esc(r.key)}" data-name="${esc(label)}">
       <div class="rc-top">
         <div class="rc-left">
           <span class="idx-badge">${i + 1}</span>
-          <span class="rc-name" title="${esc(r.name)}">${esc(r.name)}</span>
+          <span class="rc-name" title="${esc(title)}">${esc(label)}</span>
         </div>
         <span class="rc-total">${fmtBytes(r.total_bytes)}</span>
       </div>
@@ -534,12 +554,14 @@ async function loadDrilldown(signal) {
     tb.innerHTML = '<tr><td colspan="3" class="empty">该项暂无二级分布</td></tr>';
     return;
   }
+  const isDeviceSecondary = state.secondaryTab === 'devices';
   tb.innerHTML = items.map((r, i) => {
     const active = r.key === state.secondaryKey ? ' class="active"' : '';
     const pct = Math.max(0, Math.min(100, r.ratio || 0)).toFixed(1);
-    return `<tr${active} data-key="${esc(r.key)}" data-name="${esc(r.name)}">
+    const label = isDeviceSecondary ? formatDeviceLabel(r) : (r.name || r.key || '');
+    return `<tr${active} data-key="${esc(r.key)}" data-name="${esc(label)}">
       <td><span class="idx-badge">${i + 1}</span></td>
-      <td class="host-mono ratio-cell"><div class="ratio-bg" style="width:${pct}%"></div><span class="ratio-content">${esc(r.name)}</span></td>
+      <td class="host-mono ratio-cell"><div class="ratio-bg" style="width:${pct}%"></div><span class="ratio-content">${esc(label)}</span></td>
       <td class="num">
         <div class="bytes-stack">
           <span class="bytes-main">${fmtBytes(r.total_bytes)}</span>

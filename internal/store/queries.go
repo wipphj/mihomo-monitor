@@ -436,6 +436,18 @@ func (s *Store) CountHosts(r RangeSpec, search string, hideDirect, groupDomain b
 	return len(seen), nil
 }
 
+// resolveDeviceName 优先使用 dim_devices.device_name，为空时回退到配置中的 device_aliases；
+// 两者都没有则返回空字符串（不显示设备名称）。
+func (s *Store) resolveDeviceName(srcIP, dbName string) string {
+	if strings.TrimSpace(dbName) != "" {
+		return dbName
+	}
+	if alias, ok := s.deviceAliases[srcIP]; ok && strings.TrimSpace(alias) != "" {
+		return alias
+	}
+	return ""
+}
+
 func (s *Store) queryDimension(r RangeSpec, tab, filterTab, filterKey, search string, hideDirect, groupDomain bool, limit int) ([]RankingRow, error) {
 	if limit <= 0 || limit > 300 {
 		limit = 50
@@ -485,6 +497,10 @@ func (s *Store) queryDimension(r RangeSpec, tab, filterTab, filterKey, search st
 	sqlLimit := limit
 	if tab == "hosts" && groupDomain {
 		sqlLimit = 2000
+	}
+	if tab == "devices" {
+		// 设备名称兜底与搜索在 Go 侧完成，这里先取出全部设备再过滤/截断。
+		sqlLimit = -1
 	}
 
 	var joins []string
@@ -548,15 +564,10 @@ func (s *Store) queryDimension(r RangeSpec, tab, filterTab, filterKey, search st
 			LIMIT ?`, r.Table, joinSQL, strings.Join(where, " AND "))
 
 	case "devices":
-		if search != "" {
-			like := "%" + search + "%"
-			where = append(where, "(LOWER(d.src_ip) LIKE ? OR LOWER(d.device_name) LIKE ?)")
-			args = append(args, like, like)
-		}
 		q = fmt.Sprintf(`
 			SELECT
 				d.src_ip AS k,
-				CASE WHEN d.device_name != '' THEN d.device_name ELSE d.src_ip END AS name,
+				COALESCE(d.device_name, '') AS name,
 				d.src_ip AS sub,
 				MIN(n.is_direct) AS is_dir,
 				COALESCE(SUM(a.upload), 0), COALESCE(SUM(a.download), 0),
@@ -614,6 +625,25 @@ func (s *Store) queryDimension(r RangeSpec, tab, filterTab, filterKey, search st
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+
+	if tab == "devices" {
+		filtered := make([]RankingRow, 0, len(out))
+		for _, row := range out {
+			row.Name = s.resolveDeviceName(row.Key, row.Name)
+			if search != "" {
+				name := strings.ToLower(row.Name)
+				key := strings.ToLower(row.Key)
+				if !strings.Contains(name, search) && !strings.Contains(key, search) {
+					continue
+				}
+			}
+			filtered = append(filtered, row)
+		}
+		out = filtered
+		if len(out) > limit {
+			out = out[:limit]
+		}
 	}
 
 	if tab == "hosts" && groupDomain && len(out) > 0 {
@@ -705,7 +735,7 @@ func (s *Store) QuerySessionsFiltered(deviceKey, hostKey, nodeKey, ruleKey strin
 	q := fmt.Sprintf(`
 		SELECT
 			s.conn_id, s.start_ts, s.last_seen_ts,
-			CASE WHEN d.device_name != '' THEN d.device_name ELSE d.src_ip END,
+			d.src_ip, COALESCE(d.device_name, ''),
 			h.host, n.node_name,
 			CASE WHEN r.rule_payload != '' THEN r.rule_type || ' · ' || r.rule_payload ELSE r.rule_type END,
 			s.proto_id, s.upload, s.download, s.is_closed
@@ -729,13 +759,15 @@ func (s *Store) QuerySessionsFiltered(deviceKey, hostKey, nodeKey, ruleKey strin
 		var v SessionView
 		var pid uint8
 		var closed int
+		var srcIP, dbName string
 		if err := rows.Scan(
 			&v.ConnID, &v.StartTS, &v.LastSeenTS,
-			&v.Device, &v.Host, &v.Node, &v.Rule,
+			&srcIP, &dbName, &v.Host, &v.Node, &v.Rule,
 			&pid, &v.Upload, &v.Download, &closed,
 		); err != nil {
 			return nil, err
 		}
+		v.Device = s.resolveDeviceName(srcIP, dbName)
 		v.Proto = classifier.ProtoLabel(pid)
 		v.IsClosed = closed == 1
 		out = append(out, v)

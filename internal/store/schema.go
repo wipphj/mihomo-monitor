@@ -11,15 +11,17 @@ import (
 
 // Store 封装读写分离的 SQLite 连接池与内存字典缓存。
 type Store struct {
-	writer *sql.DB
-	reader *sql.DB
-	dict   *DictCache
+	writer        *sql.DB
+	reader        *sql.DB
+	dict          *DictCache
+	deviceAliases map[string]string
 }
 
 type Options struct {
-	DBPath      string
-	CacheSizeKB int
-	MmapSizeMB  int
+	DBPath        string
+	CacheSizeKB   int
+	MmapSizeMB    int
+	DeviceAliases map[string]string
 }
 
 func Open(opts Options) (*Store, error) {
@@ -67,10 +69,16 @@ func Open(opts Options) (*Store, error) {
 		return nil, fmt.Errorf("预热字典缓存失败: %w", err)
 	}
 
+	aliases := make(map[string]string, len(opts.DeviceAliases))
+	for k, v := range opts.DeviceAliases {
+		aliases[k] = v
+	}
+
 	return &Store{
-		writer: writer,
-		reader: reader,
-		dict:   dict,
+		writer:        writer,
+		reader:        reader,
+		dict:          dict,
+		deviceAliases: aliases,
 	}, nil
 }
 

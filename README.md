@@ -119,7 +119,7 @@ docker compose up -d --build
 | `retention_days.minute` | — | — | `3` | 分钟聚合表 `agg_minute` 保留天数 |
 | `retention_days.hour` | — | — | `30` | 小时聚合表 `agg_hour` 保留天数 |
 | `retention_days.day` | — | — | `365` | 天聚合表 `agg_day` 保留天数 |
-| `device_aliases` | — | — | `{}` | 可选 IP → 设备名静态映射，例如 `{"192.168.1.10": "主工作站"}` |
+| `device_aliases` | — | — | `{}` | 可选 IP → 设备名静态映射，例如 `{"192.168.1.10": "主工作站"}`；`dim_devices.device_name` 为空时按此兜底，两者都没有则不返回设备名（前端仅显示 IP） |
 
 ### 完整配置示例（`config.example.json`）
 

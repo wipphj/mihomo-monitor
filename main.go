@@ -24,9 +24,10 @@ func main() {
 	}
 
 	st, err := store.Open(store.Options{
-		DBPath:      cfg.DBPath,
-		CacheSizeKB: cfg.CacheSizeKB,
-		MmapSizeMB:  cfg.MmapSizeMB,
+		DBPath:        cfg.DBPath,
+		CacheSizeKB:   cfg.CacheSizeKB,
+		MmapSizeMB:    cfg.MmapSizeMB,
+		DeviceAliases: cfg.DeviceAliases,
 	})
 	if err != nil {
 		log.Fatalf("[main] 初始化数据库失败: %v", err)
