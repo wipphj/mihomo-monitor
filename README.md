@@ -32,6 +32,7 @@
 - **独立配置页**：顶部点击 **配置** 进入，集中管理 `隐藏直连（DIRECT）`、`域名归并` 和 `自动刷新间隔`（3–3600 秒，默认 10 秒）；配置保存在浏览器本地 `localStorage`，切换即生效，不影响后台全量采集与落库。
 - **子路径部署**：支持直接部署在 `/sub` 等域名子路径下，兼容反向代理 **保留前缀** 与 **剥离前缀** 两种模式。
 - **字典化存储 + 分层 TTL**：SQLite WAL 模式 + 整型字典表（`dim_devices` / `dim_hosts` / `dim_nodes` / `dim_rules`）+ `WITHOUT ROWID` 聚簇聚合表 + 定时批量刷盘（默认 5 秒）+ 每 5 分钟轻量 `WAL checkpoint(PASSIVE)` + 每小时分层 TTL 清理（含 `PRAGMA optimize`，会话 1 天 / 分钟 3 天 / 小时 30 天 / 天 365 天，均可配置）。
+- **定时 SQLite 备份（可选）**：配置 `backup.enabled` 后按 cron 表达式（默认每天 03:00）通过独立只读连接执行 `VACUUM INTO`，生成一致性快照并原子落盘到 `backup.dir`（默认数据库同目录下 `backup/`），支持按天数 / 份数清理旧备份。
 
 ## 编译与运行
 
@@ -119,6 +120,11 @@ docker compose up -d --build
 | `retention_days.minute` | — | — | `3` | 分钟聚合表 `agg_minute` 保留天数 |
 | `retention_days.hour` | — | — | `30` | 小时聚合表 `agg_hour` 保留天数 |
 | `retention_days.day` | — | — | `365` | 天聚合表 `agg_day` 保留天数 |
+| `backup.enabled` | — | `MONITOR_BACKUP_ENABLED` | `false` | 是否启用定时 SQLite 备份（支持 `1`/`true` 等布尔值） |
+| `backup.cron` | `-backup-cron` | `MONITOR_BACKUP_CRON` | `"0 3 * * *"` | 备份 cron 表达式（5 字段，本地时区；支持 `@daily` / `@hourly` 等描述符） |
+| `backup.dir` | `-backup-dir` | `MONITOR_BACKUP_DIR` | `""` | 备份目录；留空默认 `<db_path 所在目录>/backup` |
+| `backup.keep_days` | — | `MONITOR_BACKUP_KEEP_DAYS` | `7` | 备份保留天数，`0` 表示不按天数清理 |
+| `backup.keep_files` | — | `MONITOR_BACKUP_KEEP_FILES` | `0` | 最多保留最近 N 份备份，`0` 表示不按份数清理（与 `keep_days` 同时生效） |
 | `device_aliases` | — | — | `{}` | 可选 IP → 设备名静态映射，例如 `{"192.168.1.10": "主工作站"}`；`dim_devices.device_name` 为空时按此兜底，两者都没有则不返回设备名（前端仅显示 IP） |
 
 ### 完整配置示例（`config.example.json`）
@@ -141,6 +147,13 @@ docker compose up -d --build
     "minute": 3,
     "hour": 30,
     "day": 365
+  },
+  "backup": {
+    "enabled": false,
+    "cron": "0 3 * * *",
+    "dir": "",
+    "keep_days": 7,
+    "keep_files": 0
   },
   "device_aliases": {
     "192.168.1.10": "主工作站",

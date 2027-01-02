@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +25,7 @@ type Config struct {
 	CacheSizeKB      int               `json:"cache_size_kb"`      // SQLite 页缓存（KB），默认 65536 (64MB)；小内存路由器可调 16384
 	MmapSizeMB       int               `json:"mmap_size_mb"`       // SQLite mmap 大小（MB），默认 256
 	RetentionDays    RetentionConfig   `json:"retention_days"`     // 分层 TTL 保留天数
+	Backup           BackupConfig      `json:"backup"`             // SQLite 定时备份
 	DeviceAliases    map[string]string `json:"device_aliases"`     // 可选：IP -> 设备名称静态映射
 }
 
@@ -31,6 +34,14 @@ type RetentionConfig struct {
 	Minute   int `json:"minute"`   // 分钟聚合表保留天数，默认 3
 	Hour     int `json:"hour"`     // 小时聚合表保留天数，默认 30
 	Day      int `json:"day"`      // 天聚合表保留天数，默认 365
+}
+
+type BackupConfig struct {
+	Enabled   bool   `json:"enabled"`    // 是否启用定时备份，默认 false
+	Cron      string `json:"cron"`       // 5 字段 cron 表达式（本地时区），默认 "0 3 * * *"
+	Dir       string `json:"dir"`        // 备份目录，留空默认 <db_path 所在目录>/backup
+	KeepDays  int    `json:"keep_days"`  // 备份保留天数，0 表示不按天数清理；默认 7
+	KeepFiles int    `json:"keep_files"` // 最多保留最近 N 份备份，0 表示不按份数清理；默认 0
 }
 
 func defaultConfig() Config {
@@ -51,6 +62,13 @@ func defaultConfig() Config {
 			Minute:   3,
 			Hour:     30,
 			Day:      365,
+		},
+		Backup: BackupConfig{
+			Enabled:   false,
+			Cron:      "0 3 * * *",
+			Dir:       "",
+			KeepDays:  7,
+			KeepFiles: 0,
 		},
 		DeviceAliases: map[string]string{},
 	}
@@ -79,6 +97,8 @@ func loadConfig() (Config, error) {
 	secret := flag.String("secret", "", "覆盖 mihomo_secret（建议用环境变量 MIHOMO_SECRET）")
 	dbPath := flag.String("db", "", "覆盖 db_path")
 	flushSec := flag.Int("flush", 0, "覆盖 flush_interval_sec（5 或 10）")
+	backupCron := flag.String("backup-cron", "", "覆盖 backup.cron")
+	backupDir := flag.String("backup-dir", "", "覆盖 backup.dir")
 	flag.Parse()
 
 	if *configPath != "" {
@@ -109,6 +129,27 @@ func loadConfig() (Config, error) {
 	if v := os.Getenv("MONITOR_DB"); v != "" {
 		cfg.DBPath = v
 	}
+	if v := os.Getenv("MONITOR_BACKUP_ENABLED"); v != "" {
+		if enabled, err := strconv.ParseBool(strings.TrimSpace(v)); err == nil {
+			cfg.Backup.Enabled = enabled
+		}
+	}
+	if v := os.Getenv("MONITOR_BACKUP_CRON"); v != "" {
+		cfg.Backup.Cron = v
+	}
+	if v := os.Getenv("MONITOR_BACKUP_DIR"); v != "" {
+		cfg.Backup.Dir = v
+	}
+	if v := os.Getenv("MONITOR_BACKUP_KEEP_DAYS"); v != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			cfg.Backup.KeepDays = n
+		}
+	}
+	if v := os.Getenv("MONITOR_BACKUP_KEEP_FILES"); v != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			cfg.Backup.KeepFiles = n
+		}
+	}
 
 	if *listen != "" {
 		cfg.ListenAddr = *listen
@@ -130,6 +171,12 @@ func loadConfig() (Config, error) {
 	}
 	if *flushSec > 0 {
 		cfg.FlushIntervalSec = *flushSec
+	}
+	if *backupCron != "" {
+		cfg.Backup.Cron = *backupCron
+	}
+	if *backupDir != "" {
+		cfg.Backup.Dir = *backupDir
 	}
 
 	cfg.BasePath = normalizeBasePath(cfg.BasePath)
@@ -160,6 +207,18 @@ func loadConfig() (Config, error) {
 	}
 	if cfg.RetentionDays.Day <= 0 {
 		cfg.RetentionDays.Day = 365
+	}
+	if cfg.Backup.Cron == "" {
+		cfg.Backup.Cron = "0 3 * * *"
+	}
+	if cfg.Backup.KeepDays < 0 {
+		cfg.Backup.KeepDays = 0
+	}
+	if cfg.Backup.KeepFiles < 0 {
+		cfg.Backup.KeepFiles = 0
+	}
+	if strings.TrimSpace(cfg.Backup.Dir) == "" {
+		cfg.Backup.Dir = filepath.Join(filepath.Dir(cfg.DBPath), "backup")
 	}
 	if cfg.DeviceAliases == nil {
 		cfg.DeviceAliases = map[string]string{}

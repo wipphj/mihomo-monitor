@@ -41,6 +41,13 @@ make build-linux-mipsle
     "hour": 30,
     "day": 365
   },
+  "backup": {
+    "enabled": false,
+    "cron": "0 3 * * *",
+    "dir": "",
+    "keep_days": 7,
+    "keep_files": 0
+  },
   "device_aliases": {
     "192.168.1.10": "主工作站",
     "192.168.1.20": "iPhone"
@@ -52,6 +59,7 @@ make build-linux-mipsle
 - `flush_interval_sec`：默认 `5` 秒（OpenWrt 闪存环境可调为 `10` 秒）。
 - `retention_days`：会话明细 `1` 天、分钟 `3` 天、小时 `30` 天、天 `365` 天。
 - **后台维护**：每 5 分钟自动执行一次轻量 `PRAGMA wal_checkpoint(PASSIVE)` 控制 WAL 体积，每小时执行一次分层 TTL 清理与 `PRAGMA optimize`。
+- **定时备份**：`backup.enabled=true` 时按 `backup.cron` 执行 `VACUUM INTO` 一致性快照到 `backup.dir`（默认数据库目录下 `backup/`），保留策略由 `keep_days` / `keep_files` 控制；如使用 Docker，请确保数据卷覆盖备份目录（默认位于挂载的 `/data/backup` 下）。
 
 ---
 

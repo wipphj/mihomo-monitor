@@ -12,6 +12,7 @@ import (
 	_ "time/tzdata"
 
 	"mihomo-monitor/internal/api"
+	"mihomo-monitor/internal/backup"
 	"mihomo-monitor/internal/collector"
 	"mihomo-monitor/internal/store"
 	"mihomo-monitor/web"
@@ -49,6 +50,26 @@ func main() {
 
 	client := collector.NewClient(cfg.MihomoAPI, cfg.MihomoUnixSocket, cfg.MihomoSecret)
 	col := collector.NewCollector(client, st, cfg.PollIntervalMs, cfg.metaDuration(), cfg.DeviceAliases)
+
+	// 可选的定时 SQLite 备份（独立只读连接 VACUUM INTO）
+	if cfg.Backup.Enabled {
+		mgr, err := backup.NewManager(backup.Options{
+			DBPath:    cfg.DBPath,
+			Dir:       cfg.Backup.Dir,
+			KeepDays:  cfg.Backup.KeepDays,
+			KeepFiles: cfg.Backup.KeepFiles,
+		})
+		if err != nil {
+			log.Fatalf("[main] 初始化备份管理器失败: %v", err)
+		}
+		scheduler, err := backup.NewScheduler(mgr, cfg.Backup.Cron)
+		if err != nil {
+			log.Fatalf("[main] 初始化备份调度失败: %v", err)
+		}
+		scheduler.Start()
+		defer scheduler.Stop()
+		log.Printf("[backup] 定时备份已启用: cron=%q dir=%s keep_days=%d keep_files=%d", cfg.Backup.Cron, mgr.Dir(), cfg.Backup.KeepDays, cfg.Backup.KeepFiles)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
